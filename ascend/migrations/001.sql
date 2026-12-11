@@ -1,0 +1,18 @@
+CREATE TABLE preferences(key TEXT PRIMARY KEY,value TEXT NOT NULL);
+CREATE TABLE problems(id INTEGER PRIMARY KEY,title TEXT NOT NULL,platform TEXT NOT NULL,external_id TEXT,url TEXT,difficulty TEXT,rating INTEGER,topics TEXT DEFAULT '',notes TEXT DEFAULT '',status TEXT DEFAULT 'Unknown',confidence INTEGER,priority INTEGER DEFAULT 1,due REAL,statement TEXT DEFAULT '',UNIQUE(platform,external_id),UNIQUE(url));
+CREATE TABLE collections(id INTEGER PRIMARY KEY,name TEXT NOT NULL UNIQUE,notes TEXT DEFAULT '',tags TEXT DEFAULT '',preferences TEXT DEFAULT '{}');
+CREATE TABLE members(collection_id INTEGER REFERENCES collections ON DELETE CASCADE,problem_id INTEGER REFERENCES problems,PRIMARY KEY(collection_id,problem_id));
+CREATE TABLE accounts(id INTEGER PRIMARY KEY,platform TEXT NOT NULL,handle TEXT NOT NULL,interval INTEGER DEFAULT 300,enabled INTEGER DEFAULT 1,checkpoint INTEGER DEFAULT 0,last_success REAL,next_run REAL DEFAULT 0,failures INTEGER DEFAULT 0,message TEXT DEFAULT 'Queued',UNIQUE(platform,handle));
+CREATE TABLE contests(id INTEGER PRIMARY KEY,name TEXT NOT NULL,mode TEXT NOT NULL,start REAL NOT NULL,deadline REAL NOT NULL,end REAL,state TEXT NOT NULL,rules TEXT NOT NULL);
+CREATE TABLE slots(contest_id INTEGER REFERENCES contests,problem_id INTEGER REFERENCES problems,position INTEGER NOT NULL,PRIMARY KEY(contest_id,problem_id));
+CREATE TABLE attempts(id INTEGER PRIMARY KEY,problem_id INTEGER NOT NULL REFERENCES problems,start REAL NOT NULL,end REAL,source TEXT NOT NULL,result TEXT,contest_id INTEGER REFERENCES contests,prior_status TEXT,language TEXT,approach TEXT,time_complexity TEXT,space_complexity TEXT,confidence INTEGER,notes TEXT);
+CREATE UNIQUE INDEX open_attempt ON attempts(problem_id) WHERE end IS NULL;
+CREATE TABLE submissions(id INTEGER PRIMARY KEY,platform TEXT NOT NULL,external_id TEXT NOT NULL,problem_id INTEGER NOT NULL REFERENCES problems,account_id INTEGER REFERENCES accounts,stamp INTEGER NOT NULL,verdict TEXT NOT NULL,language TEXT,runtime_ms INTEGER,memory_bytes INTEGER,platform_contest TEXT,UNIQUE(platform,external_id));
+CREATE INDEX submissions_by_problem ON submissions(problem_id,stamp);
+CREATE INDEX attempts_by_time ON attempts(end,problem_id);
+CREATE TABLE workspaces(id INTEGER PRIMARY KEY,path TEXT UNIQUE NOT NULL,exclusions TEXT DEFAULT '.git,node_modules,build,.venv,target',extensions TEXT DEFAULT '.cpp,.cc,.cxx,.c,.java,.py,.js,.ts,.rs,.go',state TEXT DEFAULT 'Queued');
+CREATE TABLE files(id INTEGER PRIMARY KEY,workspace_id INTEGER REFERENCES workspaces,path TEXT NOT NULL,identity TEXT NOT NULL,language TEXT,discovered REAL,modified REAL,hash TEXT,present INTEGER DEFAULT 1,ignored INTEGER DEFAULT 0,problem_id INTEGER REFERENCES problems);
+CREATE UNIQUE INDEX current_path ON files(workspace_id,path) WHERE present=1;
+CREATE TABLE stash(problem_id INTEGER PRIMARY KEY REFERENCES problems,details TEXT NOT NULL);
+CREATE TABLE events(id INTEGER PRIMARY KEY,stamp REAL NOT NULL,kind TEXT NOT NULL,message TEXT NOT NULL,problem_id INTEGER REFERENCES problems,contest_id INTEGER REFERENCES contests);
+CREATE INDEX events_by_time ON events(stamp DESC);
