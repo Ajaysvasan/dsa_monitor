@@ -154,7 +154,9 @@ def choose(db, r):
             "DSA Stash revision",
         ):
             return 1
-        age = min(180, (time.time() - (p["revised"] or p["last_solve"] or 0)) / 86400)
+        last_practice = max(p["revised"] or 0, p["last_solve"] or 0)
+        age = min(180, (time.time() - last_practice) / 86400)
+        overdue = min(30, max(0, (time.time() - p["due"]) / 86400)) if p["due"] else 0
         duration = min(3, (p["avg_seconds"] or 0) / 3600) * weights.get("time", 1)
         recall = (1 - p["recall"] if p["recall"] is not None else 0.5) * weights.get(
             "recall", 1
@@ -171,7 +173,7 @@ def choose(db, r):
             + coverage
             + difficulty
             + p["priority"]
-            + max(0, age) / 14 * weights.get("age", 1)
+            + (max(0, age) / 14 + overdue / 7) * weights.get("age", 1)
             + (p["struggles"] + p["wrongs"]) * weights.get("failure", 1)
             + (5 - (p["confidence"] or 3)) * weights.get("confidence", 1),
         )
@@ -254,13 +256,17 @@ def report(db, cid):
             solved=solved,
             submissions=len(sub),
             attempts=len(att),
-            wrong=sum(s["verdict"] not in ("AC", "WJ", "TESTING") for s in sub),
+            wrong=sum(s["verdict"] not in ("AC", "WJ", "WR", "TESTING") for s in sub),
             seconds=sum((a["end"] or end) - a["start"] for a in att) if att else None,
             open_attempt=next((a["id"] for a in att if not a["end"]), None),
         )
         item.update(
             outcomes=[a["result"] for a in att if a["result"]],
-            first_ac=(sub[0]["verdict"] == "AC" if sub else None),
+            first_ac=(
+                sub[0]["verdict"] == "AC"
+                if sub and sub[0]["verdict"] not in ("WJ", "WR", "TESTING")
+                else None
+            ),
         )
         blind = c["mode"] == "Blind revision"
         for key, visible in [

@@ -448,3 +448,32 @@ def test_rejudge_audit_and_late_problem_mapping(sandbox):
             db.execute("select previous_verdict from submission_changes").fetchone()[0]
             == "AC"
         )
+
+
+def test_sheet_enriches_existing_problem_without_fabricating_attempts():
+    url = "https://leetcode.com/problems/word-search/"
+    with database(True) as db:
+        pid = problem(db, "Word search", url=url, topics="DFS", notes="My notes")
+        record = {
+            "Link": url,
+            "Level": "Medium",
+            "Progress": "solved",
+            "Pattern": "Grid",
+            "Notes": "Sheet notes",
+        }
+        mapping = {
+            "url": "Link",
+            "difficulty": "Level",
+            "status": "Progress",
+            "topics": "Pattern",
+            "notes": "Notes",
+        }
+        sheets.import_rows(db, "Review", [record], mapping)
+        p = dict(db.execute("select * from problems where id=?", (pid,)).fetchone())
+        assert (p["status"], p["topics"], p["notes"], p["difficulty"]) == (
+            "Solved",
+            "DFS, Grid",
+            "My notes",
+            "Medium",
+        )
+        assert analytics.summary(db)["attempts"] == 0

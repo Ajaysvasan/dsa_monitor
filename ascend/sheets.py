@@ -3,8 +3,8 @@ import io
 import json
 import zipfile
 from openpyxl import load_workbook, Workbook
-from .repository import Problem, save_problem
-from .db import rows
+from .repository import Problem, save_problem, STATES
+from .db import rows, event
 
 FIELDS = [
     "title",
@@ -63,9 +63,51 @@ def import_rows(db, name, records, mapping):
                 filter(None, [values.get("topics"), values.pop("subtopic")])
             )
         if "status" in values:
-            values["status"] = values["status"].title()
+            values["status"] = next(
+                (s for s in STATES if s.casefold() == values["status"].casefold()),
+                values["status"],
+            )
         try:
-            pid = save_problem(db, Problem(**values))
+            mapped = Problem(**values)
+            pid = save_problem(db, mapped)
+            current = dict(
+                db.execute("SELECT * FROM problems WHERE id=?", (pid,)).fetchone()
+            )
+            changes = {}
+            for field in ("difficulty", "statement", "notes"):
+                if values.get(field) and not current[field]:
+                    changes[field] = values[field]
+            if "topics" in values:
+                merged = ", ".join(
+                    dict.fromkeys(
+                        t.strip()
+                        for t in (current["topics"] + "," + mapped.topics).split(",")
+                        if t.strip()
+                    )
+                )
+                if merged != current["topics"]:
+                    changes["topics"] = merged
+            if "priority" in values and mapped.priority > current["priority"]:
+                changes["priority"] = mapped.priority
+            if (
+                "status" in values
+                and mapped.status != current["status"]
+                and (current["status"] == "Unknown" or mapped.status == "Solved")
+            ):
+                changes.update(status=mapped.status, declared_status=mapped.status)
+            if changes:
+                columns = ",".join(f"{field}=?" for field in changes)
+                db.execute(
+                    f"UPDATE problems SET {columns} WHERE id=?",
+                    (*changes.values(), pid),
+                )
+                previous = {k: current[k] for k in changes}
+                event(
+                    db,
+                    "import",
+                    f"Enriched from {name}; previous values " + json.dumps(previous),
+                    pid,
+                )
         except ValueError as exc:
             raise ValueError(f"Row {i}: {exc}") from exc
         db.execute("INSERT OR IGNORE INTO members VALUES(?,?)", (cid, pid))

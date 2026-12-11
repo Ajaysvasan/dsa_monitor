@@ -16,7 +16,7 @@
 ## Verification
 
 - Production TypeScript check and Vite build passed.
-- 20 pytest cases passed with temporary databases and mocked remote responses. In this sandbox the test runner capped epoll sleep to allow thread wakeups; application code and assertions were unchanged.
+- 21 pytest cases passed with temporary databases and mocked remote responses. In this sandbox the test runner capped epoll sleep to allow thread wakeups; application code and assertions were unchanged.
 - Ten UI views and the command palette rendered in a DOM smoke test against a real local scan snapshot.
 - A read-only scan of the configured development workspace indexed 431 source files. Files, paths from the scan, personal data and databases are excluded from delivery.
 - Live endpoint probes for all three platforms encountered DNS restrictions. Localhost TCP binding was restricted here. FastAPI routes, static entry point and restart lifecycle were exercised through the in-process HTTP transport.
